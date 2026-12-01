@@ -63,6 +63,7 @@ const {
   sourceUrl,
   parserName,
   outputDirectory,
+  queueItemId,
   busy,
   error,
   success,
@@ -299,6 +300,10 @@ function openTrackerPicker(): void {
   trackerVisible.value = true
 }
 
+function handleTrackerFailure(message: string): void {
+  store.error = message
+}
+
 async function chooseTrackerNovel(novel: TrackerNovel, chosenUrl: string): Promise<void> {
   const chosenSource = novel.sources.find((candidate) => candidate.url === chosenUrl)
   if (chosenSource && !chosenSource.valid) {
@@ -487,7 +492,7 @@ function updateChapterSelection(id: string, event: Event): void {
       v-if="trackerVisible"
       @choose="chooseTrackerNovel"
       @close="trackerVisible = false"
-      @failed="store.error = $event"
+      @failed="handleTrackerFailure"
     />
     <p v-if="parserName.startsWith('NovelFull')" class="help-text">
       {{ parserName }} index pages are collected in reading order. Chapter text is fetched when the queued job runs.
@@ -582,7 +587,7 @@ function updateChapterSelection(id: string, event: Event): void {
             text
             size="small"
             :loading="reorderBusy"
-            :disabled="busy || reorderBusy || !store.queueItemId || chapters.length === 0"
+            :disabled="busy || reorderBusy || !queueItemId || chapters.length === 0"
             @click="reverseOrder"
           />
           <Button
@@ -645,7 +650,7 @@ function updateChapterSelection(id: string, event: Event): void {
               <span v-else-if="entry.chapter.recommended === false" class="chapter-archive-status">Not recommended</span>
             </span>
             <Button
-              v-if="store.queueItemId"
+              v-if="queueItemId"
               class="chapter-row-edit"
               icon="pi pi-pencil"
               :title="`Edit URL of ${entry.chapter.title}`"
@@ -720,8 +725,8 @@ function updateChapterSelection(id: string, event: Event): void {
 
   <RecentJobsCard :history="downloadHistory" />
 
-  <Message v-if="error" :key="error" severity="error" closable class="feedback" @close="store.error = ''">{{ error }}</Message>
-  <Message v-if="success" :key="success" severity="success" closable class="feedback" @close="store.success = ''">{{ success }}</Message>
+  <Message v-if="error" :key="error" severity="error" closable class="feedback" @close="error = ''">{{ error }}</Message>
+  <Message v-if="success" :key="success" severity="success" closable class="feedback" @close="success = ''">{{ success }}</Message>
 
   <ConfirmDialog
     :open="confirmClearBrowser"
