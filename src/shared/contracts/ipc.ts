@@ -101,6 +101,7 @@ export interface NovelTrackerApi {
     chapterId: string,
     url: string
   ): Promise<Result<void>>
+  updateDiscoveryQueueSourceUrl(id: string, url: string): Promise<Result<void>>
   repackageEpub(id: string): Promise<Result<void>>
   saveAvailableChaptersEpub(id: string): Promise<Result<void>>
   onDiscoveryQueueUpdate(

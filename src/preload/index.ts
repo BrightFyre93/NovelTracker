@@ -105,6 +105,8 @@ const api: NovelTrackerApi = {
     invokeIpc('queue:copy-download-sync-text', ids),
   updateDiscoveryQueueChapterUrl: (id: string, chapterId: string, url: string) =>
     invokeIpc('discovery-queue:update-chapter-url', id, chapterId, url),
+  updateDiscoveryQueueSourceUrl: (id: string, url: string) =>
+    invokeIpc('discovery-queue:update-source-url', id, url),
   onDiscoveryQueueUpdate: (
     listener: (update: DiscoveryQueueUpdate) => void
   ) => onIpcEvent('discovery-queue:update', listener),

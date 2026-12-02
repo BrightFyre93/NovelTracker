@@ -122,7 +122,9 @@ export function copyQueueItemSummary(
 ): DiscoveryQueueItemSummary {
   return {
     ...copyQueueItemFields(item, 20),
-    failedChapterCount: item.failedChapters.length
+    failedChapterCount: item.failedChapters.length,
+    omittedChapterCount: item.failedChapters.filter((chapter) => chapter.omitted)
+      .length
   }
 }
 

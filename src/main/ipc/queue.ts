@@ -311,6 +311,15 @@ export function registerQueueIpcHandlers(context: QueueIpcContext): void {
   )
   handle(
     'validated-result',
+    'discovery-queue:update-source-url',
+    z.tuple([queueItemIdSchema, z.string().max(4096)]),
+    async (_event, rawId, url) => {
+      await queueCommands.updateSourceUrl(rawId, url)
+      return { ok: true, value: undefined }
+    }
+  )
+  handle(
+    'validated-result',
     'download-queue:enqueue-from-snapshot',
     z.tuple([
       z.string(),

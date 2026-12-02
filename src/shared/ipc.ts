@@ -279,6 +279,10 @@ export interface IpcMap {
     args: [id: string, chapterId: string, url: string]
     result: Result<void>
   }
+  'discovery-queue:update-source-url': {
+    args: [id: string, url: string]
+    result: Result<void>
+  }
 }
 
 export type IpcChannel = keyof IpcMap

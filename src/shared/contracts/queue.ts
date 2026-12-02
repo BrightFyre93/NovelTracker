@@ -182,6 +182,8 @@ export type DiscoveryQueueItemSummary = Omit<
   'chapters'
 > & {
   failedChapterCount: number
+  /** How many of the failed-chapter entries were omitted under the job's 404 policy. */
+  omittedChapterCount: number
 }
 
 export interface DiscoveryQueueSnapshot {

@@ -65,6 +65,10 @@ export interface QueueViewContext {
     direction: 'up' | 'down' | 'top' | 'bottom'
   ): Promise<void>
   acceptRecommendations(item: DiscoveryQueueItemSummary): Promise<void>
+  /** Replaces the starting URL and rediscovers. Resolves true when the change was accepted. */
+  changeSourceUrl(item: DiscoveryQueueItemSummary, url: string): Promise<boolean>
+  /** The failed and omitted chapters of a job, or null (with the error shown) when they cannot be read. */
+  loadMissingChapters(item: DiscoveryQueueItemSummary): Promise<FailedQueueChapter[] | null>
   removeItem(item: DiscoveryQueueItemSummary): Promise<void>
 }
 

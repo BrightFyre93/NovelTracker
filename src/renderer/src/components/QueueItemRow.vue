@@ -4,6 +4,8 @@ import ProgressBar from 'primevue/progressbar'
 import type { DiscoveryQueueItemSummary } from '../../../shared/contracts'
 import { isSiteExtractionModeCompatible } from '../../../shared/siteExtractionPreferences'
 import { useQueueViewContext } from './queueViewContext'
+import QueueJobRecovery from './QueueJobRecovery.vue'
+import QueueSourceUrlEditor from './QueueSourceUrlEditor.vue'
 
 defineProps<{ item: DiscoveryQueueItemSummary }>()
 
@@ -46,8 +48,6 @@ const {
   cancelQueueDiscovery,
   runDownloadAction,
   recoverQueueItem,
-  repackageOffline,
-  saveAvailableChapters,
   queueOneRecommendedEpub,
   openQueueItem,
   moveQueuedJob,
@@ -57,7 +57,7 @@ const {
 </script>
 
 <template>
-  <div class="queue-item">
+  <div class="queue-item" role="group" :aria-label="item.title">
     <div class="queue-item-summary">
       <div class="queue-item-heading">
         <label v-if="isQueueItemSelectable(item.id)" class="queue-item-select">
@@ -86,6 +86,10 @@ const {
             :aria-label="`Copy source URL for ${item.title}`"
             title="Copy full source URL"
             @click="copySourceUrl(item)"
+          />
+          <QueueSourceUrlEditor
+            v-if="!item.downloadOptions && ['needs-review', 'ready', 'failed', 'cancelled'].includes(item.status)"
+            :item="item"
           />
         </span>
       </div>
@@ -182,6 +186,7 @@ const {
           </span>
         </div>
       </div>
+      <QueueJobRecovery v-if="item.downloadOptions" :item="item" />
       <span v-if="item.discoveryChanges" class="queue-item-change">{{ item.discoveryChanges }}</span>
       <span v-if="item.outputPath" class="queue-item-output" :title="item.outputPath">
         <template v-if="(item.outputPaths?.length ?? 0) > 1">
@@ -335,30 +340,6 @@ const {
           @click="cancelQueueDiscovery(item)"
         />
         <Button
-          v-if="item.status === 'packaging-failed'"
-          icon="pi pi-box"
-          title="Retry packaging"
-          :aria-label="`Retry packaging for ${item.title}`"
-          size="small"
-          severity="warning"
-          outlined
-          :loading="downloadActionId === item.id"
-          :disabled="Boolean(downloadActionId)"
-          @click="repackageOffline(item)"
-        />
-        <Button
-          v-if="item.downloadOptions && ['failed', 'partially-completed', 'cancelled', 'packaging-failed'].includes(item.status)"
-          icon="pi pi-refresh"
-          title="Retry download"
-          :aria-label="`Retry download for ${item.title}`"
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="downloadActionId === item.id"
-          :disabled="Boolean(downloadActionId)"
-          @click="runDownloadAction(item, 'retry')"
-        />
-        <Button
           v-if="item.status === 'failed' && item.recoveryReason === 'missing-history'"
           icon="pi pi-refresh"
           title="Restore saved job and retry"
@@ -369,30 +350,6 @@ const {
           :loading="downloadActionId === item.id"
           :disabled="Boolean(downloadActionId)"
           @click="recoverQueueItem(item)"
-        />
-        <Button
-          v-if="item.downloadOptions && ['failed', 'partially-completed', 'cancelled'].includes(item.status)"
-          icon="pi pi-save"
-          title="Save available chapters"
-          :aria-label="`Save available chapters for ${item.title}`"
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="downloadActionId === item.id"
-          :disabled="Boolean(downloadActionId)"
-          @click="saveAvailableChapters(item)"
-        />
-        <Button
-          v-if="item.downloadOptions && item.failedChapterCount === 0 && ['failed', 'partially-completed', 'cancelled'].includes(item.status)"
-          icon="pi pi-box"
-          title="Repackage offline"
-          :aria-label="`Repackage ${item.title} offline`"
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="downloadActionId === item.id"
-          :disabled="Boolean(downloadActionId)"
-          @click="repackageOffline(item)"
         />
         <Button
           v-if="item.downloadOptions && ['failed', 'partially-completed', 'paused', 'cancelled'].includes(item.status)"
@@ -465,18 +422,6 @@ const {
             @click="moveQueuedJob(item, 'bottom')"
           />
         </template>
-        <Button
-          v-if="item.status === 'paused'"
-          icon="pi pi-play"
-          title="Resume download"
-          :aria-label="`Resume download for ${item.title}`"
-          size="small"
-          severity="secondary"
-          outlined
-          :loading="downloadActionId === item.id"
-          :disabled="Boolean(downloadActionId)"
-          @click="runDownloadAction(item, 'resume')"
-        />
         <Button
           v-if="item.status === 'queued' || item.status === 'downloading' || item.status === 'paused'"
           icon="pi pi-times"

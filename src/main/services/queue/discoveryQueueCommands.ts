@@ -14,6 +14,35 @@ import {
 import { parseFilenameRange } from '../../../shared/filenameRange'
 import { isActiveQueueStatus } from './queueStateMachine'
 import { removeJobDiagnostic } from '../jobDiagnostics'
+import { normalizeSiteHostname } from '../../../shared/siteExtractionPreferences'
+import { validateHttpUrl } from '../net/requestLimiter'
+
+function hostnameOf(url: string): string {
+  try {
+    return normalizeSiteHostname(new URL(url).hostname)
+  } catch {
+    return ''
+  }
+}
+
+/**
+ * The source URL can be replaced only while nothing is running for the item and
+ * no EPUB job has been built from it: an item waiting for review, or a scan that
+ * failed or was cancelled. Queued, running, paused and finished jobs keep their
+ * source so a reviewed job is never silently retargeted.
+ */
+function canChangeSourceUrl(item: DiscoveryQueueItem): boolean {
+  return (
+    !item.downloadOptions &&
+    (item.status === 'needs-review' ||
+      item.status === 'ready' ||
+      item.status === 'failed' ||
+      item.status === 'cancelled')
+  )
+}
+
+const SOURCE_URL_CHANGE_NOT_ALLOWED =
+  'The source URL can only be changed while an item is waiting for review or after its scan failed or was cancelled. Stop active discovery first; queued and finished EPUB jobs keep their source.'
 
 export function createDiscoveryQueueCommands(context: QueueCommandContext) {
   const {
@@ -231,6 +260,47 @@ export function createDiscoveryQueueCommands(context: QueueCommandContext) {
           settings.siteExtractionPreferences
         )
       draft.error = ''
+      transitionQueueItem(draft, 'discovering')
+      draft.updatedAt = new Date().toISOString()
+    })
+    notifyDiscoveryQueueChanged()
+    discoveryScheduler.enqueue(item.id)
+  }
+
+  /**
+   * Replaces the starting (source) URL and rediscovers the chapter list. The
+   * previous chapter snapshot is kept, so the new list is reconciled against it
+   * by chapter URL (selections carry over, differences are flagged for review).
+   */
+  async function updateSourceUrl(rawId: string, rawUrl: string): Promise<void> {
+    const url = validateHttpUrl(rawUrl)
+    const item = discoveryQueue.find((candidate) => candidate.id === rawId)
+    if (!item)
+      throw new Error('The selected discovery queue item no longer exists.')
+    if (!canChangeSourceUrl(item)) throw new Error(SOURCE_URL_CHANGE_NOT_ALLOWED)
+    if (url === item.sourceUrl)
+      throw new Error('This is already the source URL.')
+    if (
+      discoveryQueue.some(
+        (candidate) => candidate.id !== item.id && candidate.sourceUrl === url
+      )
+    ) {
+      throw new Error('Another queue item already uses this source URL.')
+    }
+    const settings = await settingsService.get()
+    await mutateItem(item.id, (draft) => {
+      if (!canChangeSourceUrl(draft))
+        throw new Error(SOURCE_URL_CHANGE_NOT_ALLOWED)
+      const sameHost = hostnameOf(draft.sourceUrl) === hostnameOf(url)
+      draft.sourceUrl = url
+      // A parser choice only carries over within the same site.
+      draft.siteExtractionMode =
+        sameHost && draft.siteExtractionMode !== undefined
+          ? draft.siteExtractionMode
+          : siteExtractionModeForUrl(url, settings.siteExtractionPreferences)
+      draft.parserName = ''
+      draft.error = ''
+      draft.progress = null
       transitionQueueItem(draft, 'discovering')
       draft.updatedAt = new Date().toISOString()
     })
@@ -593,6 +663,7 @@ export function createDiscoveryQueueCommands(context: QueueCommandContext) {
     buildDownloadSyncText,
     reverseChapterOrder,
     updateChapterUrl,
+    updateSourceUrl,
     acceptRecommendations,
     cancelDiscovery,
     clearCompletedQueue,
