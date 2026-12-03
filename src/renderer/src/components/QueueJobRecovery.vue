@@ -29,14 +29,21 @@ const retryable = computed(
 const retryLabel = computed(() => (counts.value.failed > 0 ? 'Retry failed chapters' : 'Retry download'))
 const busy = computed(() => Boolean(downloadActionId.value))
 
-const countEntries = computed(() => [
-  { label: 'Discovered', value: counts.value.discovered, hint: 'Chapters found on the source' },
-  { label: 'Selected', value: counts.value.selected, hint: 'Chapters chosen for this EPUB' },
-  { label: 'Downloaded', value: counts.value.downloaded, hint: 'Chapters fetched and validated' },
-  { label: 'Failed', value: counts.value.failed, hint: 'Chapters that used all their retries' },
-  { label: 'Skipped', value: counts.value.skipped, hint: 'Discovered chapters that were not selected' },
-  { label: 'Omitted', value: counts.value.omitted, hint: 'Chapters left out under the HTTP 404 policy' }
-])
+/**
+ * One quiet line instead of six numbers: the main figure first, then only the
+ * counts that are not zero. Discovered is only mentioned when some chapters
+ * were left out of the selection.
+ */
+const summary = computed(() => {
+  const c = counts.value
+  const parts = [`${c.downloaded.toLocaleString()} of ${c.selected.toLocaleString()} selected chapters downloaded`]
+  if (c.failed > 0) parts.push(`${c.failed.toLocaleString()} failed`)
+  if (c.omitted > 0) parts.push(`${c.omitted.toLocaleString()} omitted`)
+  if (c.skipped > 0) {
+    parts.push(`${c.skipped.toLocaleString()} skipped (${c.discovered.toLocaleString()} discovered)`)
+  }
+  return parts.join(' · ')
+})
 
 const confirmOpen = ref(false)
 const loadingMissing = ref(false)
@@ -93,12 +100,7 @@ async function confirmPartialPackage(): Promise<void> {
 
 <template>
   <section class="queue-job-recovery" :aria-label="`Chapter status and packing for ${item.title}`">
-    <dl class="queue-job-counts">
-      <div v-for="entry in countEntries" :key="entry.label" :title="entry.hint">
-        <dt>{{ entry.label }}</dt>
-        <dd>{{ entry.value.toLocaleString() }}</dd>
-      </div>
-    </dl>
+    <p class="queue-job-summary">{{ summary }}</p>
     <div v-if="item.status === 'paused' || retryable || pack" class="queue-job-recovery-actions">
       <Button
         v-if="item.status === 'paused'"
@@ -106,7 +108,7 @@ async function confirmPartialPackage(): Promise<void> {
         label="Resume"
         size="small"
         severity="secondary"
-        outlined
+        text
         :title="`Resume the download for ${item.title}`"
         :loading="downloadActionId === item.id"
         :disabled="busy"
@@ -118,7 +120,7 @@ async function confirmPartialPackage(): Promise<void> {
         :label="retryLabel"
         size="small"
         severity="secondary"
-        outlined
+        text
         :title="counts.failed > 0
           ? 'Fetch the failed chapters again; chapters already downloaded are kept'
           : 'Queue the job again; chapters already downloaded are kept'"
@@ -132,7 +134,7 @@ async function confirmPartialPackage(): Promise<void> {
         icon="pi pi-box"
         :label="pack.label"
         size="small"
-        :severity="pack.kind === 'package-partial' || pack.kind === 'retry-packaging' ? 'warning' : 'secondary'"
+        severity="secondary"
         outlined
         :title="pack.kind === 'unavailable' ? pack.reason : 'Packing uses saved chapters only and makes no network requests'"
         :aria-describedby="pack.kind === 'unavailable' ? `pack-reason-${item.id}` : undefined"
@@ -141,7 +143,7 @@ async function confirmPartialPackage(): Promise<void> {
         @click="runPack"
       />
     </div>
-    <p v-if="pack && pack.kind === 'unavailable'" :id="`pack-reason-${item.id}`" class="help-text queue-job-pack-reason">
+    <p v-if="pack && pack.kind === 'unavailable'" :id="`pack-reason-${item.id}`" class="queue-job-pack-reason">
       {{ pack.reason }}
     </p>
 
@@ -179,42 +181,22 @@ async function confirmPartialPackage(): Promise<void> {
 .queue-job-recovery {
   display: flex;
   flex-direction: column;
-  gap: 0.5rem;
-  margin-top: 0.5rem;
+  gap: 0.25rem;
+  margin-top: 0.35rem;
 }
 
-.queue-job-counts {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.25rem 1.25rem;
+.queue-job-summary,
+.queue-job-pack-reason {
   margin: 0;
-}
-
-.queue-job-counts div {
-  display: flex;
-  align-items: baseline;
-  gap: 0.35rem;
-}
-
-.queue-job-counts dt {
-  font-size: 0.8rem;
-  opacity: 0.8;
-}
-
-.queue-job-counts dd {
-  margin: 0;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
+  font-size: 0.85rem;
+  font-weight: 400;
+  opacity: 0.75;
 }
 
 .queue-job-recovery-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
-}
-
-.queue-job-pack-reason {
-  margin: 0;
+  gap: 0.25rem 0.5rem;
 }
 
 .queue-missing-list {
