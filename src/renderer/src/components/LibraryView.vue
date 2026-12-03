@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import Button from 'primevue/button'
-import InputText from 'primevue/inputtext'
 import Message from 'primevue/message'
 import VirtualScroller from 'primevue/virtualscroller'
-import type { LibraryFileRecord, LibraryIndexOverview } from '../../../shared/contracts'
-import { toMessage, unwrapResult } from '../../../shared/errors'
+import type { LibraryFileRecord } from '../../../shared/contracts'
+import { toMessage } from '../../../shared/errors'
 import { useLibraryBrowser } from '../composables/useLibraryBrowser'
+import { useLibraryDownloadSync } from '../composables/useLibraryDownloadSync'
+import { useLibraryScan } from '../composables/useLibraryScan'
 import { useLibraryStore } from '../stores/library'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LegacyMoveDialog from './LegacyMoveDialog.vue'
@@ -14,8 +15,7 @@ import LibraryCoverageWarnings from './LibraryCoverageWarnings.vue'
 import LibraryFileDetail from './LibraryFileDetail.vue'
 import LibraryHealthPanel from './LibraryHealthPanel.vue'
 import LibraryMergePanel from './LibraryMergePanel.vue'
-
-type PossibleMove = NonNullable<LibraryIndexOverview['possibleMoves']>[number]
+import LibraryNovelList from './LibraryNovelList.vue'
 
 const NOVEL_ROW_HEIGHT = 80
 const FILE_ROW_HEIGHT = 52
@@ -29,20 +29,14 @@ const emit = defineEmits<{
 const libraryState = useLibraryStore()
 const libraryRoot = ref('')
 const outputDirectory = ref('')
-const backupDate = ref<string | null>(null)
-const restoringBackup = ref(false)
 const merging = ref(false)
 const repairing = ref(false)
 const mergeFileIds = ref<string[]>([])
 const mergePanel = ref<InstanceType<typeof LibraryMergePanel> | null>(null)
 const error = ref('')
 const success = ref('')
-const copyingSync = ref(false)
+const feedback = { error, success }
 const showHealth = ref(false)
-const syncFallbackText = ref('')
-const confirmRestore = ref(false)
-const pendingMove = ref<PossibleMove | null>(null)
-let resolvePendingMove: ((choice: number | null) => void) | null = null
 
 const {
   index,
@@ -76,6 +70,27 @@ const {
     mergeFileIds.value = []
   }
 })
+
+const {
+  backupDate,
+  restoringBackup,
+  confirmRestore,
+  pendingMove,
+  decideLegacyMove,
+  scan,
+  askRestoreBackup,
+  restoreBackup
+} = useLibraryScan({
+  feedback,
+  index,
+  libraryRoot,
+  clearSelectedNovel,
+  refreshNovelSummaries,
+  selectFirstNovel
+})
+
+const { copyingSync, syncFallbackText, copyDownloadCounts, selectSyncText } =
+  useLibraryDownloadSync(feedback)
 
 const busy = computed(
   () => libraryState.scanning || restoringBackup.value || merging.value || repairing.value
@@ -126,123 +141,6 @@ onUnmounted(() => {
   removeProgressListener?.()
 })
 
-/** Asks which older file's correction belongs to a moved file (null: none). */
-function askLegacyMove(move: PossibleMove): Promise<number | null> {
-  pendingMove.value = move
-  return new Promise((resolve) => {
-    resolvePendingMove = resolve
-  })
-}
-
-function decideLegacyMove(choice: number | null): void {
-  const resolve = resolvePendingMove
-  resolvePendingMove = null
-  pendingMove.value = null
-  resolve?.(choice)
-}
-
-async function scan(forceRebuild = false): Promise<void> {
-  error.value = ''
-  success.value = ''
-  libraryState.progress = null
-  libraryState.cancelError = ''
-  libraryState.cancelling = false
-  libraryState.scanning = true
-  let overview: LibraryIndexOverview | null = null
-  try {
-    const result = await window.novelTracker.scanLibrary(forceRebuild)
-    if (!result.ok) {
-      error.value = result.error
-      return
-    }
-    overview = result.value
-    index.value = overview
-    backupDate.value = await window.novelTracker.getLibraryIndexBackupDate()
-  } catch (reason) {
-    error.value = toMessage(reason)
-    return
-  } finally {
-    libraryState.scanning = false
-    libraryState.cancelling = false
-    libraryState.progress = null
-    libraryState.cancelError = ''
-  }
-  if (!overview) return
-
-  try {
-    // The scan dialog is closed now, so the app can answer questions again.
-    let transferredCorrections = 0
-    let unresolvedMoves = 0
-    for (const move of overview.possibleMoves ?? []) {
-      const choice = await askLegacyMove(move)
-      const candidate = choice === null ? undefined : move.candidates[choice]
-      if (!candidate) {
-        unresolvedMoves += 1
-        continue
-      }
-      const correctionResult = await window.novelTracker.correctLibraryFile(move.newFileId, candidate.correction)
-      if (!correctionResult.ok) {
-        error.value = correctionResult.error
-        unresolvedMoves += 1
-        continue
-      }
-      transferredCorrections += 1
-      index.value = correctionResult.value.index
-    }
-    clearSelectedNovel()
-    await refreshNovelSummaries()
-    selectFirstNovel()
-    const cacheSummary = overview.scanSummary
-    const cacheMessage = cacheSummary
-      ? ` Reused metadata for ${cacheSummary.reusedFiles.toLocaleString()} files; inspected ${cacheSummary.inspectedFiles.toLocaleString()}.`
-      : ''
-    const errorMessage = overview.scanErrors
-      ? ` ${overview.scanErrors.toLocaleString()} files need attention.`
-      : ''
-    const moveMessage = [
-      transferredCorrections
-        ? ` Transferred ${transferredCorrections} confirmed legacy correction${transferredCorrections === 1 ? '' : 's'}.`
-        : '',
-      unresolvedMoves
-        ? ` ${unresolvedMoves} possible legacy move${unresolvedMoves === 1 ? '' : 's'} left unchanged.`
-        : ''
-    ].join('')
-    success.value = `${forceRebuild ? 'Rebuilt' : 'Indexed'} ${overview.fileCount.toLocaleString()} files.${cacheMessage}${errorMessage}${moveMessage}`
-  } catch (reason) {
-    error.value = toMessage(reason)
-  }
-}
-
-function askRestoreBackup(): void {
-  if (backupDate.value && !restoringBackup.value) confirmRestore.value = true
-}
-
-async function restoreBackup(): Promise<void> {
-  confirmRestore.value = false
-  if (!backupDate.value || restoringBackup.value) return
-  error.value = ''
-  success.value = ''
-  restoringBackup.value = true
-  try {
-    const result = await window.novelTracker.restoreLibraryIndexBackup()
-    if (!result.ok) {
-      error.value = result.error
-      return
-    }
-    index.value = result.value
-    libraryRoot.value = result.value.libraryRoot
-    clearSelectedNovel()
-    await refreshNovelSummaries()
-    selectFirstNovel()
-    backupDate.value = await window.novelTracker.getLibraryIndexBackupDate()
-    success.value = 'Library index backup restored.'
-  } catch (reason) {
-    error.value = toMessage(reason)
-  } finally {
-    restoringBackup.value = false
-  }
-}
-
 async function openFile(file: LibraryFileRecord, reveal: boolean): Promise<void> {
   error.value = ''
   const result = await window.novelTracker.openLibraryPath(file.path, reveal)
@@ -277,33 +175,6 @@ async function repairExistingEpub(fileId: string): Promise<void> {
   } finally {
     repairing.value = false
   }
-}
-
-async function copyDownloadCounts(): Promise<void> {
-  error.value = ''
-  success.value = ''
-  syncFallbackText.value = ''
-  copyingSync.value = true
-  try {
-    const sync = unwrapResult(await window.novelTracker.copyDownloadSyncText())
-    const skipped = sync.skippedCount
-      ? ` ${sync.skippedCount.toLocaleString()} novel${sync.skippedCount === 1 ? ' was' : 's were'} left out because no downloaded chapter number is known.`
-      : ''
-    if (sync.copied) {
-      success.value = `Copied the download counts of ${sync.novelCount.toLocaleString()} novels. In the Android app open the ⋮ menu, choose "Update downloads from text…", paste, check the preview, and apply it.${skipped}`
-    } else {
-      syncFallbackText.value = sync.text
-      error.value = `The clipboard could not be written. Copy the ${sync.novelCount.toLocaleString()} lines below by hand.${skipped}`
-    }
-  } catch (reason) {
-    error.value = toMessage(reason)
-  } finally {
-    copyingSync.value = false
-  }
-}
-
-function selectSyncText(event: Event): void {
-  if (event.target instanceof HTMLTextAreaElement) event.target.select()
 }
 
 async function saveCorrection(correction: {
@@ -427,67 +298,18 @@ async function saveCorrection(correction: {
     </section>
 
     <div v-if="index" class="library-browser">
-      <section class="card library-novels" aria-label="Indexed novels">
-        <div class="library-list-heading">
-          <h3>Novels</h3>
-          <InputText v-model="search" class="library-search" placeholder="Search title or file" aria-label="Search novels by title or file" />
-        </div>
-        <label class="library-multi-file-filter">
-          <input v-model="multipleFilesOnly" type="checkbox" />
-          <span>Show novels with more than one file</span>
-        </label>
-        <VirtualScroller
-          v-if="totalNovelCount > 0"
-          :items="novelSummaries"
-          :itemSize="NOVEL_ROW_HEIGHT"
-          :lazy="true"
-          class="novel-list"
-          :style="{ height: novelListHeight }"
-          aria-label="Indexed novels"
-          @lazy-load="loadNovelRows"
-        >
-          <template #item="{ item: novel }">
-            <button
-              v-if="novel"
-              class="novel-choice"
-              :class="{ active: selectedNovel === novel.key }"
-              @click="selectNovel(novel)"
-            >
-              <span class="novel-choice-title">{{ novel.title }}</span>
-              <span class="novel-choice-count">
-                {{ novel.files.length }} files
-                <template v-if="novel.stateCounts.Completed"> · Completed {{ novel.stateCounts.Completed }}</template>
-                <template v-if="novel.stateCounts.Sent"> · Sent {{ novel.stateCounts.Sent }}</template>
-                <template v-if="novel.stateCounts.Downloaded"> · Downloaded {{ novel.stateCounts.Downloaded }}</template>
-                <template v-if="novel.stateCounts.Old"> · Old {{ novel.stateCounts.Old }}</template>
-                <template v-if="novel.stateCounts['Old Completed']"> · Old Completed {{ novel.stateCounts['Old Completed'] }}</template>
-              </span>
-              <span
-                v-if="novel.coverage.duplicateNumberCount || novel.coverage.gapCount || novel.coverage.unverifiedCount || novel.coverage.rangeMismatchCount"
-                class="novel-coverage-summary"
-              >
-                <template v-if="novel.coverage.gapCount">{{ novel.coverage.gapCount }} possible gaps</template>
-                <template v-if="novel.coverage.duplicateNumberCount">
-                  <template v-if="novel.coverage.gapCount"> · </template>
-                  {{ novel.coverage.duplicateNumberCount }} duplicate chapter numbers
-                </template>
-                <template v-if="novel.coverage.unverifiedCount">
-                  <template v-if="novel.coverage.gapCount || novel.coverage.duplicateNumberCount"> · </template>
-                  {{ novel.coverage.unverifiedCount }} files need review
-                </template>
-                <template v-if="novel.coverage.rangeMismatchCount">
-                  <template v-if="novel.coverage.gapCount || novel.coverage.duplicateNumberCount || novel.coverage.unverifiedCount"> · </template>
-                  {{ novel.coverage.rangeMismatchCount }} range mismatch{{ novel.coverage.rangeMismatchCount === 1 ? '' : 'es' }}
-                </template>
-              </span>
-            </button>
-            <div v-else class="novel-choice novel-choice-placeholder" aria-hidden="true"></div>
-          </template>
-        </VirtualScroller>
-        <p v-else class="empty-state">
-          {{ searchingNovels ? 'Searching…' : 'No matching novels.' }}
-        </p>
-      </section>
+      <LibraryNovelList
+        v-model:search="search"
+        v-model:multiple-files-only="multipleFilesOnly"
+        :novels="novelSummaries"
+        :total-count="totalNovelCount"
+        :selected-key="selectedNovel"
+        :searching="searchingNovels"
+        :row-height="NOVEL_ROW_HEIGHT"
+        :list-height="novelListHeight"
+        @select="selectNovel"
+        @lazy-load="loadNovelRows"
+      />
 
       <section class="card library-files" aria-label="Files and coverage">
         <div class="library-list-heading">
