@@ -8,6 +8,40 @@ import {
   type SavedMatch,
   type StoredState
 } from './downloadedCheckModel'
+import type { DownloadedNovelMatch } from '../../../shared/contracts'
+
+interface LegacySavedMatch {
+  key: string
+  url: string
+  extractedName: string
+  matchType: 'url' | 'name' | null
+  matches: DownloadedNovelMatch[]
+  checkedAt?: unknown
+}
+
+function isDownloadedNovelMatch(value: unknown): value is DownloadedNovelMatch {
+  if (typeof value !== 'object' || value === null) return false
+  const match = value as Record<string, unknown>
+  return (
+    typeof match.novelName === 'string' &&
+    typeof match.sourceUrl === 'string' &&
+    Array.isArray(match.localPaths) &&
+    match.localPaths.every((path: unknown) => typeof path === 'string')
+  )
+}
+
+function isLegacySavedMatch(value: unknown): value is LegacySavedMatch {
+  if (typeof value !== 'object' || value === null) return false
+  const item = value as Record<string, unknown>
+  return (
+    typeof item.key === 'string' &&
+    typeof item.url === 'string' &&
+    typeof item.extractedName === 'string' &&
+    Array.isArray(item.matches) &&
+    item.matches.every(isDownloadedNovelMatch) &&
+    (item.matchType === null || item.matchType === 'url' || item.matchType === 'name')
+  )
+}
 
 /**
  * What the Downloaded Novel Check page keeps: the typed text, the results, the
@@ -61,23 +95,18 @@ export function useDownloadedCheckState() {
       if (!Array.isArray(legacy)) return
       const cache: Record<string, SavedMatch> = {}
       const keys: string[] = []
-      for (const item of legacy) {
-        if (
-          typeof item === 'object' && item !== null &&
-          typeof item.key === 'string' && typeof item.url === 'string' &&
-          typeof item.extractedName === 'string' && Array.isArray(item.matches) &&
-          (item.matchType === null || item.matchType === 'url' || item.matchType === 'name')
-        ) {
-          cache[item.key] = {
-            key: item.key,
-            url: item.url,
-            extractedName: item.extractedName,
-            matchType: item.matchType,
-            matches: item.matches,
-            checkedAt: typeof item.checkedAt === 'string' ? item.checkedAt : '',
+      for (const value of legacy as unknown[]) {
+        if (isLegacySavedMatch(value)) {
+          cache[value.key] = {
+            key: value.key,
+            url: value.url,
+            extractedName: value.extractedName,
+            matchType: value.matchType,
+            matches: value.matches,
+            checkedAt: typeof value.checkedAt === 'string' ? value.checkedAt : '',
             libraryScannedAt: ''
           }
-          keys.push(item.key)
+          keys.push(value.key)
         }
       }
       savedMatches.value = cache
