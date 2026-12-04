@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import Button from 'primevue/button'
 import type { DiscoveryQueueItemSummary } from '../../../shared/contracts'
+import { queueChapterCounts } from '../composables/queueJobRecovery'
 import { useQueueViewContext } from './queueViewContext'
+import QueuePackAction from './QueuePackAction.vue'
 
 defineProps<{ item: DiscoveryQueueItemSummary }>()
 
@@ -18,6 +20,8 @@ const {
   clearing,
   batchQueueing,
   batchAccepting,
+  expandedFailedChapterId,
+  toggleFailedChapterDetails,
   queuedItems,
   hasQueueableChapters,
   refreshItem,
@@ -34,6 +38,10 @@ const {
   acceptRecommendations,
   removeItem
 } = useQueueViewContext()
+
+function retryLabel(item: DiscoveryQueueItemSummary): string {
+  return queueChapterCounts(item).failed > 0 ? 'Retry failed chapters' : 'Retry download'
+}
 </script>
 
 <template>
@@ -156,6 +164,43 @@ const {
         :disabled="Boolean(downloadActionId)"
         @click="recoverQueueItem(item)"
       />
+      <Button
+        v-if="item.failedChapterCount"
+        icon="pi pi-exclamation-triangle"
+        severity="warning"
+        text
+        size="small"
+        :title="`${expandedFailedChapterId === item.id ? 'Hide' : 'Show'} failed or omitted chapters`"
+        :aria-label="`${expandedFailedChapterId === item.id ? 'Hide' : 'Show'} ${item.failedChapterCount.toLocaleString()} failed or omitted chapters for ${item.title}`"
+        :aria-expanded="expandedFailedChapterId === item.id"
+        :aria-controls="`failed-chapters-${item.id}`"
+        @click="toggleFailedChapterDetails(item)"
+      />
+      <Button
+        v-if="item.status === 'paused'"
+        icon="pi pi-play"
+        title="Resume download"
+        :aria-label="`Resume download for ${item.title}`"
+        size="small"
+        severity="secondary"
+        outlined
+        :loading="downloadActionId === item.id"
+        :disabled="Boolean(downloadActionId)"
+        @click="runDownloadAction(item, 'resume')"
+      />
+      <Button
+        v-if="item.downloadOptions && ['failed', 'partially-completed', 'cancelled', 'packaging-failed'].includes(item.status)"
+        icon="pi pi-refresh"
+        :title="retryLabel(item)"
+        :aria-label="`${retryLabel(item)} for ${item.title}`"
+        size="small"
+        severity="secondary"
+        outlined
+        :loading="downloadActionId === item.id"
+        :disabled="Boolean(downloadActionId)"
+        @click="runDownloadAction(item, 'retry')"
+      />
+      <QueuePackAction :item="item" />
       <Button
         v-if="item.downloadOptions && ['failed', 'partially-completed', 'paused', 'cancelled'].includes(item.status)"
         icon="pi pi-external-link"

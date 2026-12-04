@@ -3,9 +3,10 @@ import Button from 'primevue/button'
 import ProgressBar from 'primevue/progressbar'
 import type { DiscoveryQueueItemSummary } from '../../../shared/contracts'
 import { isSiteExtractionModeCompatible } from '../../../shared/siteExtractionPreferences'
+import { jobSummaryLine, visibleJobError } from '../composables/queueJobRecovery'
 import { useQueueViewContext } from './queueViewContext'
+import QueueFailedChapters from './QueueFailedChapters.vue'
 import QueueItemActions from './QueueItemActions.vue'
-import QueueJobRecovery from './QueueJobRecovery.vue'
 import QueueSourceUrlEditor from './QueueSourceUrlEditor.vue'
 
 defineProps<{ item: DiscoveryQueueItemSummary }>()
@@ -31,7 +32,6 @@ const {
   parserModeForItem,
   isParserModeDirty,
   updateParserModeDraft,
-  toggleFailedChapterDetails,
   refreshItem
 } = useQueueViewContext()
 </script>
@@ -80,7 +80,7 @@ const {
             {{ item.chapterSummary.recommended.toLocaleString() }} suggested of {{ item.chapterSummary.total.toLocaleString() }}
             <template v-if="item.chapterSummary.latestTitle"> · latest: {{ item.chapterSummary.latestTitle }}</template>
           </span>
-          <span v-if="item.recommendationSummary" class="queue-item-recommendation" :title="item.recommendationSummary">
+          <span v-if="item.recommendationSummary && !item.downloadOptions" class="queue-item-recommendation" :title="item.recommendationSummary">
             {{ item.recommendationSummary }}
           </span>
           <span v-if="item.discoveredAt">Discovered {{ new Date(item.discoveredAt).toLocaleString() }}</span>
@@ -121,8 +121,11 @@ const {
           </div>
         </div>
         <div class="queue-item-detail-column">
+          <span v-if="item.downloadOptions && !item.repackageOnly" class="queue-item-counts">
+            {{ jobSummaryLine(item) }}
+          </span>
           <span
-            v-if="item.downloadOptions && !item.repackageOnly && ['queued', 'downloading', 'paused'].includes(item.status) && estimatedTimeRemaining(item) !== null"
+            v-if="item.downloadOptions && !item.repackageOnly && ['queued', 'downloading'].includes(item.status) && estimatedTimeRemaining(item) !== null"
             class="queue-estimated-time"
             title="Rough estimate using this domain's request delay plus a 1-second per-chapter buffer. Server waits, retries, and image sizes can change it."
           >
@@ -144,22 +147,14 @@ const {
               :aria-label="`${item.title} chapter discovery progress`"
             />
           </div>
-          <span v-else-if="item.progress && item.status !== 'completed'">
-            <template
-              v-if="item.downloadOptions && (
-                ['queued', 'downloading', 'paused'].includes(item.status) ||
-                (item.status === 'partially-completed' && Boolean(item.outputPath))
-              )"
-            >
-              {{ item.progress.message }}
-            </template>
-            <template v-else>
-              {{ item.progress.current }} / {{ item.progress.total }} chapters · {{ item.progress.message }}
-            </template>
+          <span
+            v-else-if="item.progress && item.status !== 'completed' && (!item.downloadOptions || item.status === 'downloading' || (item.status === 'partially-completed' && Boolean(item.outputPath)))"
+          >
+            <template v-if="item.downloadOptions">{{ item.progress.message }}</template>
+            <template v-else>{{ item.progress.current }} / {{ item.progress.total }} chapters · {{ item.progress.message }}</template>
           </span>
         </div>
       </div>
-      <QueueJobRecovery v-if="item.downloadOptions" :item="item" />
       <span v-if="item.discoveryChanges" class="queue-item-change">{{ item.discoveryChanges }}</span>
       <span v-if="item.outputPath" class="queue-item-output" :title="item.outputPath">
         <template v-if="(item.outputPaths?.length ?? 0) > 1">
@@ -167,39 +162,13 @@ const {
         </template>
         <template v-else>{{ item.outputPath }}</template>
       </span>
-      <Button
-        v-if="item.failedChapterCount"
-        icon="pi pi-exclamation-triangle"
-        severity="warning"
-        text
-        size="small"
-        class="queue-item-failures-button"
-        :title="`${expandedFailedChapterId === item.id ? 'Hide' : 'Show'} failed or omitted chapter details`"
-        :aria-label="`${expandedFailedChapterId === item.id ? 'Hide' : 'Show'} ${item.failedChapterCount.toLocaleString()} failed or omitted chapter details for ${item.title}`"
-        :aria-expanded="expandedFailedChapterId === item.id"
-        :aria-controls="`failed-chapters-${item.id}`"
-        @click="toggleFailedChapterDetails(item)"
-      />
-      <span v-if="item.error" class="queue-item-error">{{ item.error }}</span>
-      <div
+      <span v-if="visibleJobError(item)" class="queue-item-error">{{ visibleJobError(item) }}</span>
+      <QueueFailedChapters
         v-if="expandedFailedChapterId === item.id"
         :id="`failed-chapters-${item.id}`"
-        class="queue-item-failure-details"
-      >
-        <span v-if="loadingFailedChapterId === item.id">Loading failed chapter details…</span>
-        <span v-else-if="failedChapterDetails.length === 0">No failed or omitted chapters remain.</span>
-        <div v-for="(chapter, index) in failedChapterDetails" :key="`${chapter.url}-${index}`">
-          <strong>{{ chapter.title || `Chapter ${index + 1}` }}</strong>
-          <span class="queue-item-failure-url">{{ chapter.url }}</span>
-          <span v-if="chapter.omitted" class="queue-item-failure-status">
-            Omitted under job policy · HTTP {{ chapter.httpStatus ?? 'unknown' }}
-          </span>
-          <span v-else-if="chapter.httpStatus" class="queue-item-failure-status">
-            HTTP {{ chapter.httpStatus }}
-          </span>
-          <span class="queue-item-failure-error">{{ chapter.error }}</span>
-        </div>
-      </div>
+        :loading="loadingFailedChapterId === item.id"
+        :chapters="failedChapterDetails.value"
+      />
     </div>
     <span class="history-status" :class="`status-${item.status}`">
       <i v-if="item.status === 'discovering' && item.downloadOptions" class="pi pi-spin pi-spinner" aria-hidden="true"></i>

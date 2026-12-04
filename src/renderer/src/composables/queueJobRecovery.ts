@@ -93,3 +93,34 @@ export function packActionFor(item: DiscoveryQueueItemSummary): PackAction | nul
       return null
   }
 }
+
+/**
+ * The job's own error text, without the two sentences the job writes from its
+ * failed and omitted counts: the counts line already shows those numbers.
+ */
+const FAILED_COUNT_SENTENCE = /\d[\d,]* chapter\(s\) failed\. Retry failed chapters to continue\.\s*/g
+const OMITTED_COUNT_SENTENCE =
+  /\d[\d,]* selected chapter\(s\) omitted after HTTP 404 under the saved policy\.\s*/g
+
+export function visibleJobError(item: DiscoveryQueueItemSummary): string {
+  if (!item.error) return ''
+  if (!item.downloadOptions) return item.error
+  return item.error.replace(FAILED_COUNT_SENTENCE, '').replace(OMITTED_COUNT_SENTENCE, '').trim()
+}
+
+/**
+ * The single counts line of an EPUB job, for example
+ * `80 of 120 chapters downloaded · 2 failed · 420 skipped (540 discovered)`.
+ * Failed, omitted and skipped only appear when they are not zero, and
+ * discovered is only mentioned when some chapters were left out.
+ */
+export function jobSummaryLine(item: DiscoveryQueueItemSummary): string {
+  const c = queueChapterCounts(item)
+  const parts = [`${c.downloaded.toLocaleString()} of ${c.selected.toLocaleString()} chapters downloaded`]
+  if (c.failed > 0) parts.push(`${c.failed.toLocaleString()} failed`)
+  if (c.omitted > 0) parts.push(`${c.omitted.toLocaleString()} omitted`)
+  if (c.skipped > 0) {
+    parts.push(`${c.skipped.toLocaleString()} skipped (${c.discovered.toLocaleString()} discovered)`)
+  }
+  return parts.join(' · ')
+}
