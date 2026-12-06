@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
-import { readFile } from 'node:fs/promises'
-import { parse } from 'csv-parse/sync'
-import type { TrackerNovel, TrackerSource } from '../../shared/contracts'
+import type { TrackerCsvLoad, TrackerNovel, TrackerSource } from '../../shared/contracts'
+import { readTrackerCsvSnapshot, trackerCell } from './tracker/trackerTable'
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -58,27 +57,47 @@ function slugSources(row: Record<string, string>): TrackerSource[] {
   })
 }
 
-export async function readTrackerCsv(path: string): Promise<TrackerNovel[]> {
-  const source = await readFile(path, 'utf8')
-  const rows = parse<Record<string, string>>(source, {
-    bom: true,
-    columns: true,
-    relax_column_count: true,
-    skip_empty_lines: true,
-    trim: true
-  })
+/** The columns the picker reads, looked up by header name without regard to case. */
+const PICKER_COLUMNS = [
+  'Name of Series',
+  'Stable ID',
+  'Site Title',
+  'Author',
+  'Alternative Names',
+  'Slug',
+  'Found On',
+  'Preferred Source',
+  'URL (com)',
+  'URL (net)'
+] as const
 
-  return rows.map((row, index) => {
-    const title = row['Name of Series']?.trim() ?? ''
-    const stableId = row['Stable ID']?.trim()
-    if (!title) throw new Error(`CSV row ${index + 2} has no "Name of Series" value.`)
+/**
+ * Reads the tracker CSV for the picker. A row that cannot be used is skipped
+ * (or flagged) and reported in `issues` with its row number; it never stops the
+ * rest of the file from loading.
+ */
+export async function readTrackerCsv(path: string): Promise<TrackerCsvLoad> {
+  const snapshot = await readTrackerCsvSnapshot(path)
+  const skipped = new Set(
+    snapshot.issues
+      .filter((issue) => issue.kind === 'missing-name' || issue.kind === 'unterminated-quote')
+      .map((issue) => issue.rowNumber)
+  )
 
-    const explicitSources: TrackerSource[] = [
+  const novels: TrackerNovel[] = []
+  for (const trackerRow of snapshot.rows) {
+    if (skipped.has(trackerRow.rowNumber)) continue
+    const row: Record<string, string> = {}
+    for (const name of PICKER_COLUMNS) row[name] = trackerCell(snapshot, trackerRow, name)
+    const title = row['Name of Series']
+
+    const explicitEntries: Array<[string, string]> = [
       ['URL (com)', row['URL (com)']],
       ['URL (net)', row['URL (net)']]
     ]
-      .filter((entry): entry is [string, string] => typeof entry[1] === 'string' && entry[1].trim().length > 0)
-      .map(([label, url]) => ({ label, url: url.trim(), valid: isHttpUrl(url.trim()) }))
+    const explicitSources: TrackerSource[] = explicitEntries
+      .filter(([, url]) => url.length > 0)
+      .map(([label, url]) => ({ label, url, valid: isHttpUrl(url) }))
     // Slug-built sources fill in what the URL columns do not already cover.
     const knownUrls = new Set(explicitSources.map((source) => source.url))
     const sources: TrackerSource[] = [
@@ -86,18 +105,23 @@ export async function readTrackerCsv(path: string): Promise<TrackerNovel[]> {
       ...slugSources(row).filter((source) => !knownUrls.has(source.url))
     ]
 
-    const identity = stableId || createHash('sha256')
-      .update(`${title}\n${row.Slug ?? ''}\n${row['Author'] ?? ''}`)
-      .digest('hex')
+    // A Stable ID shared by several rows cannot say which row is meant, so those rows get
+    // an identity of their own; they are flagged in `issues` and never written back to.
+    const identity = trackerRow.duplicateId
+      ? createHash('sha256').update(`duplicate\n${trackerRow.stableId}\n${trackerRow.rowNumber}`).digest('hex')
+      : row['Stable ID'] ||
+        createHash('sha256').update(`${title}\n${row.Slug}\n${row.Author}`).digest('hex')
 
-    return {
+    novels.push({
       stableId: identity,
-      rowNumber: index + 2,
+      rowNumber: trackerRow.rowNumber,
       title,
-      siteTitle: row['Site Title']?.trim() ?? '',
-      author: row.Author?.trim() ?? '',
-      alternativeNames: row['Alternative Names']?.trim() ?? '',
+      siteTitle: row['Site Title'],
+      author: row.Author,
+      alternativeNames: row['Alternative Names'],
       sources
-    }
-  })
+    })
+  }
+
+  return { novels, issues: snapshot.issues, rowCount: snapshot.rows.length }
 }

@@ -55,6 +55,110 @@ export interface TrackerNovel {
   sources: TrackerSource[]
 }
 
+export type TrackerCsvIssueKind =
+  | 'missing-name'
+  | 'wrong-column-count'
+  | 'duplicate-stable-id'
+  | 'unterminated-quote'
+
+/** A row of the tracker CSV that could not be used as-is, so it was skipped or flagged. */
+export interface TrackerCsvIssue {
+  kind: TrackerCsvIssueKind
+  /** The row number a spreadsheet shows: the header is row 1. */
+  rowNumber: number
+  /** The 1-based line of the file where the row starts. */
+  line: number
+  message: string
+}
+
+export interface TrackerCsvLoad {
+  /** The rows the picker can offer. */
+  novels: TrackerNovel[]
+  /** Rows that were skipped or flagged, with the reason. */
+  issues: TrackerCsvIssue[]
+  /** How many data rows the file has (blank lines are not counted). */
+  rowCount: number
+}
+
+/** Identifies one version of the tracker CSV, so a later write can tell it changed from outside. */
+export interface TrackerCsvFingerprint {
+  size: number
+  modifiedMs: number
+  sha256: string
+}
+
+/** A change of one row's Downloaded Through Chapter that the library's evidence supports. */
+export interface TrackerSyncProposal {
+  stableId: string
+  rowNumber: number
+  /** The novel's name in the CSV. */
+  name: string
+  /** The novel's name in the library. */
+  libraryTitle: string
+  /** How the library novel was matched to the row. A name match needs the user's confirmation. */
+  basis: 'slug' | 'name'
+  current: number
+  proposed: number
+  /** The row's current Downloaded Set By value. */
+  setBy: string
+  /** The highest chapter the library can prove, even beyond a gap. */
+  highestVerified: number
+  /** The first missing stretches between the proposed value and the highest verified chapter. */
+  gaps: Array<{ from: number; to: number }>
+  gapCount: number
+}
+
+export type TrackerSyncSkipReason =
+  | 'no-stable-id'
+  | 'duplicate-stable-id'
+  | 'malformed-row'
+  | 'ambiguous-match'
+  | 'csv-ahead'
+  | 'gap-after-current'
+  | 'no-verified-chapters'
+
+export interface TrackerSyncSkip {
+  reason: TrackerSyncSkipReason
+  /** The novel, as named in the library or the CSV. */
+  name: string
+  rowNumber: number | null
+  message: string
+}
+
+export interface TrackerSyncPreview {
+  csvPath: string
+  fingerprint: TrackerCsvFingerprint
+  proposals: TrackerSyncProposal[]
+  /** The first skipped novels with their reasons. */
+  skipped: TrackerSyncSkip[]
+  skippedCount: number
+  /** Matched novels whose row already says what the library proves. */
+  upToDateCount: number
+  /** Library novels with no row in the CSV. */
+  unmatchedLibraryNovels: number
+}
+
+export interface TrackerSyncRequest {
+  /** The version of the CSV the user reviewed. */
+  fingerprint: TrackerCsvFingerprint
+  changes: Array<{
+    stableId: string
+    /** The value the user saw as current; the change is skipped if the row no longer says that. */
+    expectedCurrent: number
+    newValue: number
+  }>
+}
+
+export interface TrackerSyncApplyResult {
+  applied: number
+  /** Changes that were not written, with the reason. */
+  skipped: Array<{ stableId: string; name: string; message: string }>
+  /** The CSV was changed by something else after the review. Rows that still matched were updated. */
+  csvChangedSinceReview: boolean
+  /** Where the copy of the CSV from before the write was saved. */
+  backupPath: string
+}
+
 export type DiscoveryQueueStatus =
   | 'discovering'
   | 'needs-review'

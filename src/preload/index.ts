@@ -9,7 +9,8 @@ import type {
   LibraryOperation,
   LibraryProgress,
   NovelTrackerApi,
-  SiteExtractionMode
+  SiteExtractionMode,
+  TrackerSyncRequest
 } from '../shared/contracts'
 import type {
   IpcChannel,
@@ -53,6 +54,9 @@ const api: NovelTrackerApi = {
   chooseLibraryRoot: () => invokeIpc('dialog:choose-library-root'),
   chooseTrackerCsv: () => invokeIpc('dialog:choose-tracker-csv'),
   getTrackerNovels: () => invokeIpc('tracker:list'),
+  previewTrackerSync: () => invokeIpc('tracker:sync-preview'),
+  applyTrackerSync: (request: TrackerSyncRequest) =>
+    invokeIpc('tracker:sync-apply', request),
   getDownloadHistory: () => invokeIpc('download-history:list'),
   onDownloadHistoryUpdate: (listener: (history: DownloadHistoryEntry[]) => void) =>
     onIpcEvent('download-history:update', listener),

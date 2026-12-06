@@ -29,7 +29,10 @@ const trackerPanel = ref<InstanceType<typeof TrackerPickerPanel> | null>(null)
 
 function toggleTrackerPicker(): void {
   trackerVisible.value = !trackerVisible.value
-  if (trackerVisible.value) trackerOpened.value = true
+  if (!trackerVisible.value) return
+  // The CSV may have been edited elsewhere while the picker was hidden, so read it again.
+  if (trackerOpened.value) void trackerPanel.value?.reload()
+  trackerOpened.value = true
 }
 
 function onPickerFailed(message: string): void {

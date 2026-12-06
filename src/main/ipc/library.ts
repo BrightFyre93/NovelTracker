@@ -2,23 +2,75 @@ import { createLibraryWorkflowCommands } from '../services/library/libraryWorkfl
 import { createLibraryHealthCommands } from '../services/library/libraryHealthCommands'
 import type { LibraryWorkflowContext } from '../services/library/libraryWorkflowCommands'
 import { z } from 'zod'
+import { join } from 'node:path'
 import { clipboard } from 'electron'
 import type { LibraryFileCorrection } from '../../shared/contracts'
 import { buildDownloadSyncText } from '../../shared/downloadSyncText'
 import { inspectEpub } from '../services/epubInspector'
 import { applyLibraryFileCorrection } from '../services/library/libraryIndexRepository'
+import { createTrackerSyncService } from '../services/tracker/trackerSyncService'
+
+const trackerSyncRequestSchema = z.object({
+  fingerprint: z.object({
+    size: z.number().int().min(0),
+    modifiedMs: z.number(),
+    sha256: z.string().regex(/^[0-9a-f]{64}$/)
+  }),
+  changes: z
+    .array(
+      z.object({
+        stableId: z.string().min(1).max(200),
+        expectedCurrent: z.number().int().min(0).max(9_999_999),
+        newValue: z.number().int().min(1).max(9_999_999)
+      })
+    )
+    .min(1)
+    .max(5000)
+})
 
 export function registerLibraryIpcHandlers(
   context: LibraryWorkflowContext
 ): void {
   const {
     copyLibraryOperations,
+    dataDirectory,
     getIndexedLibraryFile,
     handle,
-    libraryIndexRepository
+    libraryIndexRepository,
+    settingsService
   } = context
   const workflows = createLibraryWorkflowCommands(context)
   const health = createLibraryHealthCommands(context)
+
+  // Records the downloads the library can prove in the tracker CSV (reviewed first, never forced).
+  const trackerSync = createTrackerSyncService({
+    readLibraryFiles: async () => {
+      const index = await libraryIndexRepository.read()
+      if (!index) throw new Error('Scan the library before recording downloads in the tracker CSV.')
+      return index.files.map((file) =>
+        applyLibraryFileCorrection(file, index.corrections[file.id])
+      )
+    },
+    backupDirectory: join(dataDirectory(), 'tracker-csv-backups')
+  })
+  async function trackerCsvPath(): Promise<string> {
+    const settings = await settingsService.get()
+    if (!settings.trackerCsvPath) throw new Error('Choose a tracker CSV file in Configuration first.')
+    return settings.trackerCsvPath
+  }
+  handle('validated-result', 'tracker:sync-preview', z.tuple([]), async () => ({
+    ok: true,
+    value: await trackerSync.preview(await trackerCsvPath())
+  }))
+  handle(
+    'validated-result',
+    'tracker:sync-apply',
+    z.tuple([trackerSyncRequestSchema]),
+    async (_event, request) => ({
+      ok: true,
+      value: await trackerSync.apply(await trackerCsvPath(), request)
+    })
+  )
 
   // Library health: find EPUBs with broken chapters and repair them as copies.
   handle('validated-result', 'library:health-status', z.tuple([]), async () =>

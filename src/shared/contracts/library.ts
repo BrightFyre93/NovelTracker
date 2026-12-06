@@ -82,6 +82,8 @@ export interface LibraryIndex {
     inspectedFiles: number
     reusedFileIds?: string[]
     scannedFolders?: LibraryFolderState[]
+    /** Folders the configuration leaves out of scans; their earlier entries are removed. */
+    excludedFolders?: LibraryFolderState[]
     contentChanged?: boolean
     possibleMoves?: LibraryPossibleMove[]
     scanStartedAt?: string

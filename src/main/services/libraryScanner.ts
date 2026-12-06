@@ -558,8 +558,16 @@ export async function scanLibrary(
   }
 
   const indexedIds = new Set(indexedFiles.map((file) => file.id))
+  // A folder that the configuration leaves out of scans is no longer part of the library,
+  // so its earlier entries are dropped (together with their corrections, which cannot
+  // outlive their file). Only a folder that is included but could not be read in full
+  // keeps its earlier entries, so a temporary read error does not empty it.
+  const excludedFolders = new Set<LibraryFolderState>(
+    LIBRARY_FOLDERS.filter((folder) => !folders.includes(folder))
+  )
   for (const previousFile of previousFiles) {
     if (fullyScannedFolders.has(previousFile.folderState) || indexedIds.has(previousFile.id)) continue
+    if (excludedFolders.has(previousFile.folderState)) continue
     indexedFiles.push(previousFile)
     indexedIds.add(previousFile.id)
     reusedFileIds.push(previousFile.id)
@@ -585,6 +593,7 @@ export async function scanLibrary(
       inspectedFiles,
       reusedFileIds,
       scannedFolders: [...fullyScannedFolders],
+      excludedFolders: [...excludedFolders],
       contentChanged,
       possibleMoves,
       scanStartedAt

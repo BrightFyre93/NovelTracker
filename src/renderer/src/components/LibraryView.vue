@@ -12,10 +12,13 @@ import { useLibraryStore } from '../stores/library'
 import ConfirmDialog from './ConfirmDialog.vue'
 import LegacyMoveDialog from './LegacyMoveDialog.vue'
 import LibraryCoverageWarnings from './LibraryCoverageWarnings.vue'
+import LibraryEmptyNotice from './LibraryEmptyNotice.vue'
 import LibraryFileDetail from './LibraryFileDetail.vue'
 import LibraryHealthPanel from './LibraryHealthPanel.vue'
 import LibraryMergePanel from './LibraryMergePanel.vue'
 import LibraryNovelList from './LibraryNovelList.vue'
+import LibrarySyncFallback from './LibrarySyncFallback.vue'
+import TrackerSyncPanel from './TrackerSyncPanel.vue'
 
 const NOVEL_ROW_HEIGHT = 80
 const FILE_ROW_HEIGHT = 52
@@ -37,6 +40,7 @@ const error = ref('')
 const success = ref('')
 const feedback = { error, success }
 const showHealth = ref(false)
+const showTrackerSync = ref(false)
 
 const {
   index,
@@ -89,8 +93,7 @@ const {
   selectFirstNovel
 })
 
-const { copyingSync, syncFallbackText, copyDownloadCounts, selectSyncText } =
-  useLibraryDownloadSync(feedback)
+const { copyingSync, syncFallbackText, copyDownloadCounts } = useLibraryDownloadSync(feedback)
 
 const busy = computed(
   () => libraryState.scanning || restoringBackup.value || merging.value || repairing.value
@@ -265,6 +268,15 @@ async function saveCorrection(correction: {
             :disabled="!index"
             @click="showHealth = !showHealth"
           />
+          <Button
+            icon="pi pi-table"
+            aria-label="Record downloads in the tracker CSV"
+            :severity="showTrackerSync ? 'primary' : 'secondary'"
+            outlined
+            title="Review and record the downloads the library can prove in the tracker CSV (Downloaded Through Chapter)"
+            :disabled="busy || !index"
+            @click="showTrackerSync = !showTrackerSync"
+          />
         </div>
       </div>
       <p class="help-text library-note">
@@ -276,25 +288,9 @@ async function saveCorrection(correction: {
         <small>Last scan {{ new Date(index.scannedAt).toLocaleString() }} · {{ index.scanErrors.toLocaleString() }} issues</small>
       </div>
       <LibraryHealthPanel v-if="showHealth" />
-      <div v-if="syncFallbackText" class="library-note">
-        <label class="field-label" for="download-sync-text">Download counts for the Android app</label>
-        <textarea
-          id="download-sync-text"
-          class="queue-url-input"
-          rows="8"
-          readonly
-          :value="syncFallbackText"
-          @focus="selectSyncText"
-        />
-        <p class="help-text">Select all, copy, then paste it in the Android app: ⋮ menu, then "Update downloads from text…".</p>
-      </div>
-      <Message v-if="!index && !busy" severity="info" :closable="false" class="feedback">
-        {{ backupDate
-          ? 'No current index is loaded. Restore the saved backup or rebuild the index from the configured library root.'
-          : libraryRoot
-            ? 'Your library root is configured. Scan it to build the index; the scan will not move or modify files.'
-            : 'Go to Configuration and set a historical library root, then scan it here. The scan will not move or modify files.' }}
-      </Message>
+      <TrackerSyncPanel v-if="showTrackerSync" @close="showTrackerSync = false" />
+      <LibrarySyncFallback v-if="syncFallbackText" :text="syncFallbackText" />
+      <LibraryEmptyNotice v-if="!index && !busy" :backup-date="backupDate" :library-root="libraryRoot" />
     </section>
 
     <div v-if="index" class="library-browser">

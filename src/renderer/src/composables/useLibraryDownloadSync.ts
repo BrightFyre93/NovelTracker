@@ -35,9 +35,5 @@ export function useLibraryDownloadSync(feedback: LibraryFeedback) {
     }
   }
 
-  function selectSyncText(event: Event): void {
-    if (event.target instanceof HTMLTextAreaElement) event.target.select()
-  }
-
-  return { copyingSync, syncFallbackText, copyDownloadCounts, selectSyncText }
+  return { copyingSync, syncFallbackText, copyDownloadCounts }
 }

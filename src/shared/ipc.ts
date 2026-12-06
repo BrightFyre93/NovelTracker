@@ -29,7 +29,10 @@ import type {
   QueuedEpubJob,
   QueueEpubOverrides,
   Result,
-  TrackerNovel
+  TrackerCsvLoad,
+  TrackerSyncApplyResult,
+  TrackerSyncPreview,
+  TrackerSyncRequest
 } from './contracts'
 
 export interface IpcMap {
@@ -121,7 +124,15 @@ export interface IpcMap {
   }
   'tracker:list': {
     args: []
-    result: Result<TrackerNovel[]>
+    result: Result<TrackerCsvLoad>
+  }
+  'tracker:sync-preview': {
+    args: []
+    result: Result<TrackerSyncPreview>
+  }
+  'tracker:sync-apply': {
+    args: [request: TrackerSyncRequest]
+    result: Result<TrackerSyncApplyResult>
   }
   'download-history:list': {
     args: []

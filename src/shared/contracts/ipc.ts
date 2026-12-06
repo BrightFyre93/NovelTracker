@@ -8,7 +8,10 @@ import type {
 } from './settings'
 import type {
   DownloadHistoryEntry,
-  TrackerNovel,
+  TrackerCsvLoad,
+  TrackerSyncApplyResult,
+  TrackerSyncPreview,
+  TrackerSyncRequest,
   QueuedEpubJob,
   QueueEpubOverrides,
   DiscoveryQueueItem,
@@ -48,7 +51,9 @@ export interface NovelTrackerApi {
   updateSettings(patch: SettingsUpdatePatch): Promise<Result<AppSettings>>
   chooseLibraryRoot(): Promise<string | null>
   chooseTrackerCsv(): Promise<string | null>
-  getTrackerNovels(): Promise<Result<TrackerNovel[]>>
+  getTrackerNovels(): Promise<Result<TrackerCsvLoad>>
+  previewTrackerSync(): Promise<Result<TrackerSyncPreview>>
+  applyTrackerSync(request: TrackerSyncRequest): Promise<Result<TrackerSyncApplyResult>>
   getDownloadHistory(): Promise<DownloadHistoryEntry[]>
   onDownloadHistoryUpdate(
     listener: (history: DownloadHistoryEntry[]) => void

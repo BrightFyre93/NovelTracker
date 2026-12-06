@@ -22,7 +22,7 @@ export const DOWNLOAD_SYNC_HEADER = 'Name,Downloaded,Slug,Stable ID'
  * filename claims (the same rule the coverage analysis uses); files known only
  * by their filename count by the end of that range. 101.1 counts as 101.
  */
-function fileDownloadedThrough(file: LibraryFileRecord): number {
+export function fileDownloadedThrough(file: LibraryFileRecord): number {
   if (file.coverageConfidence === 'extracted-toc' || file.coverageConfidence === 'user-corrected') {
     let chapters = file.chapterNumbers.filter((chapter) => Number.isFinite(chapter) && chapter >= 0)
     const range = file.filenameRange
@@ -58,14 +58,14 @@ function csvCell(value: string): string {
 }
 
 // Ignores case and punctuation but, unlike the Latin-only matcher, keeps letters of every script.
-function mergeKey(name: string): string {
+export function mergeKey(name: string): string {
   return name
     .normalize('NFKD')
     .toLocaleLowerCase()
     .replace(/[^\p{L}\p{N}]/gu, '')
 }
 
-function mostCommon(values: string[]): string {
+export function mostCommon(values: string[]): string {
   const counts = new Map<string, number>()
   for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1)
   return [...counts.entries()].sort(

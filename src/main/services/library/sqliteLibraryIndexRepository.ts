@@ -1042,13 +1042,20 @@ class SqliteLibraryIndexRepository implements LibraryIndexRepository {
       }
 
       const scannedFolders = new Set(index.scanSummary.scannedFolders)
+      // Entries of folders the configuration excludes are removed too; the scanner already
+      // keeps whatever should stay (folders it could not read in full) in `index.files`.
+      const excludedFolders = new Set(index.scanSummary.excludedFolders ?? [])
       const filesById = new Map(index.files.map((file) => [file.id, file]))
       const existingFiles = database.prepare('SELECT id, folder_state, modified_at FROM library_files').all()
       const deleteFile = database.prepare('DELETE FROM library_files WHERE id = ?')
       for (const row of existingFiles) {
         const id = getString(row.id, 'file identifier')
         const folder = getString(row.folder_state, 'folder state')
-        if (scannedFolders.has(folder as LibraryFolderState) && !filesById.has(id)) {
+        if (
+          (scannedFolders.has(folder as LibraryFolderState) ||
+            excludedFolders.has(folder as LibraryFolderState)) &&
+          !filesById.has(id)
+        ) {
           const modifiedAt = getString(row.modified_at, 'file modification date')
           const wasIndexedDuringScan = index.scanSummary?.scanStartedAt !== undefined &&
             Date.parse(modifiedAt) > Date.parse(index.scanSummary.scanStartedAt)
