@@ -269,6 +269,10 @@ export interface DiscoveryQueueItem {
   saveAvailableChaptersOnly?: boolean
   downloadOptions: QueueDownloadOptions | null
   downloadStartedAt: string
+  /** Time spent actually downloading, in milliseconds. It grows only while the job is `downloading`. */
+  downloadElapsedMs: number
+  /** While `downloading`: when `downloadElapsedMs` was last brought up to date. Otherwise null. */
+  downloadTickAt: string | null
   queuedAt: string
   failedChapters: FailedQueueChapter[]
   outputPath: string

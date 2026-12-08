@@ -41,6 +41,8 @@ const success = ref('')
 const feedback = { error, success }
 const showHealth = ref(false)
 const showTrackerSync = ref(false)
+// True until the saved index has been read, so the page does not claim there is no index meanwhile.
+const loadingIndex = ref(true)
 
 const {
   index,
@@ -138,6 +140,7 @@ onMounted(async () => {
   } catch (reason) {
     if (!error.value) error.value = toMessage(reason)
   }
+  loadingIndex.value = false
 })
 
 onUnmounted(() => {
@@ -290,7 +293,8 @@ async function saveCorrection(correction: {
       <LibraryHealthPanel v-if="showHealth" />
       <TrackerSyncPanel v-if="showTrackerSync" @close="showTrackerSync = false" />
       <LibrarySyncFallback v-if="syncFallbackText" :text="syncFallbackText" />
-      <LibraryEmptyNotice v-if="!index && !busy" :backup-date="backupDate" :library-root="libraryRoot" />
+      <p v-if="loadingIndex" class="help-text" role="status">Loading the saved library index…</p>
+      <LibraryEmptyNotice v-else-if="!index && !busy" :backup-date="backupDate" :library-root="libraryRoot" />
     </section>
 
     <div v-if="index" class="library-browser">

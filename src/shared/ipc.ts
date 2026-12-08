@@ -126,6 +126,11 @@ export interface IpcMap {
     args: []
     result: Result<TrackerCsvLoad>
   }
+  'diagnostics:export': {
+    args: []
+    /** The saved report's path, or null when the user cancelled the save dialog. */
+    result: Result<{ path: string | null }>
+  }
   'tracker:sync-preview': {
     args: []
     result: Result<TrackerSyncPreview>

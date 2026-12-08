@@ -52,6 +52,7 @@ export interface NovelTrackerApi {
   chooseLibraryRoot(): Promise<string | null>
   chooseTrackerCsv(): Promise<string | null>
   getTrackerNovels(): Promise<Result<TrackerCsvLoad>>
+  exportDiagnostics(): Promise<Result<{ path: string | null }>>
   previewTrackerSync(): Promise<Result<TrackerSyncPreview>>
   applyTrackerSync(request: TrackerSyncRequest): Promise<Result<TrackerSyncApplyResult>>
   getDownloadHistory(): Promise<DownloadHistoryEntry[]>

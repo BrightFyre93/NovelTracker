@@ -33,7 +33,15 @@ export function registerMainIpcHandlers(
   }
 
   registerSettingsIpcHandlers(
-    ipcModuleContext('handle', 'settingsService', 'settingsUpdatePatchSchema')
+    ipcModuleContext(
+      'dataDirectory',
+      'discoveryQueue',
+      'handle',
+      'libraryIndexRepository',
+      'mainWindow',
+      'settingsService',
+      'settingsUpdatePatchSchema'
+    )
   )
   registerQueueIpcHandlers(
     ipcModuleContext(

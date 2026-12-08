@@ -9,6 +9,7 @@ import {
   updateQueueChapterSummary
 } from '../queueItem'
 import type { QueueRepository } from './repository'
+import { accrueDownloadTime } from './queueStateMachine'
 
 export interface QueueSelectionPersistence {
   id: string
@@ -151,6 +152,8 @@ export class QueueStore {
       if (options.loadChapters) await this.ensureChapters(draft)
       const originalChapters = draft.chapters.map((chapter) => ({ ...chapter }))
       const result = await mutation(draft)
+      // Every save of a downloading job also brings its download time up to date.
+      accrueDownloadTime(draft)
       const chaptersChanged =
         JSON.stringify(draft.chapters) !== JSON.stringify(originalChapters)
       const chaptersToWrite =

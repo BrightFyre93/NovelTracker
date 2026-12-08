@@ -57,6 +57,14 @@ export function createQueueItem(input: NewQueueItem): DiscoveryQueueItem {
       : { saveAvailableChaptersOnly: input.saveAvailableChaptersOnly }),
     downloadOptions: input.downloadOptions ?? null,
     downloadStartedAt: input.downloadStartedAt ?? '',
+    // Older saved jobs have no elapsed time, and a damaged value counts as none.
+    downloadElapsedMs:
+      typeof input.downloadElapsedMs === 'number' &&
+      Number.isFinite(input.downloadElapsedMs) &&
+      input.downloadElapsedMs > 0
+        ? Math.floor(input.downloadElapsedMs)
+        : 0,
+    downloadTickAt: input.downloadTickAt ?? null,
     queuedAt: input.queuedAt ?? '',
     failedChapters: input.failedChapters ?? [],
     outputPath: input.outputPath ?? '',

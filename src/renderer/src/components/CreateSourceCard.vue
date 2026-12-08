@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import { storeToRefs } from 'pinia'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
@@ -26,11 +27,14 @@ const {
   cancelBrowserDiscovery,
   clearBrowserData
 } = useBrowserAssist(chapterSearch)
+// True while a plain discovery runs, so the status line does not also show while a job is queued.
+const discovering = ref(false)
 
 async function discover(): Promise<void> {
   store.error = ''
   store.success = ''
   store.busy = true
+  discovering.value = true
   try {
     const result = await window.novelTracker.discover(store.url)
     if (!result.ok) {
@@ -43,6 +47,7 @@ async function discover(): Promise<void> {
     store.error = toMessage(reason)
   } finally {
     store.busy = false
+    discovering.value = false
   }
 }
 
@@ -115,6 +120,9 @@ async function chooseTrackerNovel(novel: TrackerNovel, chosenUrl: string): Promi
         @click="discover"
       />
     </div>
+    <p v-if="discovering || browserDiscoveryRunning" class="help-text" role="status">
+      {{ discovering ? 'Looking for chapters…' : 'Reading the chapter list with the browser…' }}
+    </p>
     <div class="browser-assist-actions">
       <Button
         icon="pi pi-external-link"

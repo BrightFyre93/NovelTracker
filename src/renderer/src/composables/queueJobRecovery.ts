@@ -95,6 +95,27 @@ export function packActionFor(item: DiscoveryQueueItemSummary): PackAction | nul
 }
 
 /**
+ * The time a job has spent downloading, in milliseconds: what was saved plus the
+ * running stretch since it was last saved, and only while it is downloading.
+ */
+export function elapsedDownloadMs(item: DiscoveryQueueItemSummary, nowMs: number): number {
+  const saved = item.downloadElapsedMs
+  if (item.status !== 'downloading' || !item.downloadTickAt) return saved
+  const tick = Date.parse(item.downloadTickAt)
+  return Number.isNaN(tick) ? saved : saved + Math.max(0, nowMs - tick)
+}
+
+/** `7:05`, or `1:07:05` from an hour on. */
+export function formatElapsed(ms: number): string {
+  const totalSeconds = Math.floor(Math.max(0, ms) / 1000)
+  const hours = Math.floor(totalSeconds / 3600)
+  const minutes = Math.floor((totalSeconds % 3600) / 60)
+  const seconds = totalSeconds % 60
+  const pad = (value: number): string => String(value).padStart(2, '0')
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`
+}
+
+/**
  * The job's own error text, without the two sentences the job writes from its
  * failed and omitted counts: the counts line already shows those numbers.
  */

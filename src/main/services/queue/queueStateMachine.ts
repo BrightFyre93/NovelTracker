@@ -39,6 +39,20 @@ export function isActiveQueueStatus(status: DiscoveryQueueStatus): boolean {
   return activeQueueStatuses.has(status)
 }
 
+/**
+ * Brings the job's download time up to date. It counts only while the job is
+ * `downloading`; any other status adds nothing. Each call adds the time since
+ * the previous one, so it can be called as often as the job is saved.
+ */
+export function accrueDownloadTime(item: DiscoveryQueueItem, now: Date = new Date()): void {
+  if (item.status !== 'downloading' || !item.downloadTickAt) return
+  const tick = Date.parse(item.downloadTickAt)
+  if (!Number.isNaN(tick) && now.getTime() > tick) {
+    item.downloadElapsedMs += now.getTime() - tick
+  }
+  item.downloadTickAt = now.toISOString()
+}
+
 export function transitionQueueItem(
   item: DiscoveryQueueItem,
   nextStatus: DiscoveryQueueStatus
@@ -49,5 +63,9 @@ export function transitionQueueItem(
       `Invalid queue status transition for "${item.title}": ${item.status} → ${nextStatus}.`
     )
   }
+  const now = new Date()
+  // Leaving `downloading` closes the running stretch; entering it starts a new one.
+  accrueDownloadTime(item, now)
   item.status = nextStatus
+  item.downloadTickAt = nextStatus === 'downloading' ? now.toISOString() : null
 }

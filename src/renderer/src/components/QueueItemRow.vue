@@ -1,15 +1,26 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import Button from 'primevue/button'
 import ProgressBar from 'primevue/progressbar'
 import type { DiscoveryQueueItemSummary } from '../../../shared/contracts'
 import { isSiteExtractionModeCompatible } from '../../../shared/siteExtractionPreferences'
-import { jobSummaryLine, visibleJobError } from '../composables/queueJobRecovery'
+import {
+  elapsedDownloadMs,
+  formatElapsed,
+  jobSummaryLine,
+  visibleJobError
+} from '../composables/queueJobRecovery'
+import { useSharedClock } from '../composables/useSharedClock'
 import { useQueueViewContext } from './queueViewContext'
 import QueueFailedChapters from './QueueFailedChapters.vue'
 import QueueItemActions from './QueueItemActions.vue'
 import QueueSourceUrlEditor from './QueueSourceUrlEditor.vue'
 
-defineProps<{ item: DiscoveryQueueItemSummary }>()
+const props = defineProps<{ item: DiscoveryQueueItemSummary }>()
+
+// The clock only runs while this job is downloading, so a time that has stopped costs nothing.
+const clock = useSharedClock(() => props.item.status === 'downloading')
+const elapsedMs = computed(() => elapsedDownloadMs(props.item, clock.value))
 
 const {
   downloadActionId,
@@ -123,6 +134,13 @@ const {
         <div class="queue-item-detail-column">
           <span v-if="item.downloadOptions && !item.repackageOnly" class="queue-item-counts">
             {{ jobSummaryLine(item) }}
+          </span>
+          <span
+            v-if="item.downloadOptions && elapsedMs > 0"
+            class="queue-item-elapsed"
+            title="Time spent downloading. It only counts while the job is downloading and stops while it is queued, paused or finished."
+          >
+            Elapsed {{ formatElapsed(elapsedMs) }}
           </span>
           <span
             v-if="item.downloadOptions && !item.repackageOnly && ['queued', 'downloading'].includes(item.status) && estimatedTimeRemaining(item) !== null"

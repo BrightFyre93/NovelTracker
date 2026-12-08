@@ -54,6 +54,7 @@ const api: NovelTrackerApi = {
   chooseLibraryRoot: () => invokeIpc('dialog:choose-library-root'),
   chooseTrackerCsv: () => invokeIpc('dialog:choose-tracker-csv'),
   getTrackerNovels: () => invokeIpc('tracker:list'),
+  exportDiagnostics: () => invokeIpc('diagnostics:export'),
   previewTrackerSync: () => invokeIpc('tracker:sync-preview'),
   applyTrackerSync: (request: TrackerSyncRequest) =>
     invokeIpc('tracker:sync-apply', request),

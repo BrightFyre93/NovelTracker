@@ -187,6 +187,7 @@ export async function recoverStartupState(
   for (const item of discoveryQueue) {
     if (item.status !== 'downloading' && item.status !== 'queued') continue
     if (!item.downloadOptions) {
+      item.downloadTickAt = null
       transitionQueueItem(item, 'failed')
       item.error = 'The saved EPUB job details are missing.'
       item.recoveryReason = undefined
@@ -195,6 +196,8 @@ export async function recoverStartupState(
       continue
     }
     if (item.status === 'downloading') {
+      // The time the app was closed is not download time, so the running stretch ends where it was last saved.
+      item.downloadTickAt = null
       transitionQueueItem(item, 'queued')
       item.error = ''
       item.progress = {

@@ -180,6 +180,7 @@ function updateChapterSelection(id: string, event: Event): void {
       <span class="help-text">Showing {{ filteredChapters.length.toLocaleString() }} of {{ chapters.length.toLocaleString() }}</span>
     </div>
     <VirtualScroller
+      v-if="filteredChapters.length > 0"
       :items="filteredChapters"
       :itemSize="80"
       class="chapter-list"
@@ -223,6 +224,7 @@ function updateChapterSelection(id: string, event: Event): void {
         </label>
       </template>
     </VirtualScroller>
+    <p v-else class="empty-state">No chapters match this filter.</p>
   </section>
 
   <ChapterUrlDialog
