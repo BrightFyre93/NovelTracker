@@ -2,6 +2,7 @@
 import { ref, watch } from 'vue'
 import Button from 'primevue/button'
 import InputText from 'primevue/inputtext'
+import { useDialogFocus } from '../composables/useDialogFocus'
 
 const props = defineProps<{
   chapter: { id: string; title: string; url: string } | null
@@ -11,6 +12,9 @@ const props = defineProps<{
 const emit = defineEmits<{ save: [url: string]; cancel: [] }>()
 
 const draft = ref('')
+const dialog = ref<HTMLElement | null>(null)
+// Focus starts in the URL field (selected), stays in the dialog, and returns to the edit button.
+const { trapTab } = useDialogFocus(() => props.chapter !== null, dialog, '#chapter-url-input')
 watch(
   () => props.chapter,
   (chapter) => {
@@ -34,8 +38,9 @@ function submit(): void {
     aria-modal="true"
     aria-labelledby="chapter-url-title"
     @keydown.esc="emit('cancel')"
+    @keydown.tab="trapTab"
   >
-    <section class="scan-dialog">
+    <section ref="dialog" class="scan-dialog">
       <h2 id="chapter-url-title">Edit chapter URL</h2>
       <p class="scan-message">{{ chapter.title }}</p>
       <div class="dialog-field">
@@ -45,7 +50,6 @@ function submit(): void {
           v-model="draft"
           class="full-input"
           maxlength="2048"
-          autofocus
           :disabled="saving"
           @keydown.enter="submit"
         />

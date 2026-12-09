@@ -12,7 +12,7 @@ import {
   isDiscoveryQueueArray,
   readDiscoveryQueue,
   readDiscoveryQueueItemChapters
-} from '../localStore'
+} from '../../infra/legacyJsonReaders'
 import {
   withSqliteTransaction,
   withSqliteTransactionAsync

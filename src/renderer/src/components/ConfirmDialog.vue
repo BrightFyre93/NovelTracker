@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { ref } from 'vue'
 import Button from 'primevue/button'
+import { useDialogFocus } from '../composables/useDialogFocus'
 
 const props = withDefaults(
   defineProps<{
@@ -16,60 +17,8 @@ const props = withDefaults(
 const emit = defineEmits<{ confirm: []; cancel: [] }>()
 
 const dialog = ref<HTMLElement | null>(null)
-// The control that had focus when the dialog opened, so focus can go back to it.
-let opener: HTMLElement | null = null
-
-const FOCUSABLE =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
-
-function focusableElements(): HTMLElement[] {
-  return dialog.value ? [...dialog.value.querySelectorAll<HTMLElement>(FOCUSABLE)] : []
-}
-
-function focusInitialControl(): void {
-  // Start on the safe choice (Cancel) rather than on scrollable content.
-  const initial =
-    dialog.value?.querySelector<HTMLElement>('[autofocus]') ?? focusableElements()[0]
-  initial?.focus()
-}
-
-/** Keeps Tab and Shift+Tab inside the dialog while it is open. */
-function trapTab(event: KeyboardEvent): void {
-  const controls = focusableElements()
-  const first = controls[0]
-  const last = controls[controls.length - 1]
-  if (!first || !last) return
-  const active = document.activeElement
-  const outside = !dialog.value?.contains(active)
-  if (event.shiftKey && (active === first || outside)) {
-    event.preventDefault()
-    last.focus()
-  } else if (!event.shiftKey && (active === last || outside)) {
-    event.preventDefault()
-    first.focus()
-  }
-}
-
-watch(
-  () => props.open,
-  async (isOpen) => {
-    if (isOpen) {
-      opener = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      await nextTick()
-      focusInitialControl()
-      return
-    }
-    const target = opener
-    opener = null
-    await nextTick()
-    // A control that is now disabled (for example, busy with the action just confirmed) cannot take focus.
-    if (target?.isConnected && !(target as HTMLButtonElement).disabled) target.focus()
-  }
-)
-
-onMounted(() => {
-  if (props.open) void nextTick(focusInitialControl)
-})
+// Starts on Cancel (the safe choice) rather than on scrollable content.
+const { trapTab } = useDialogFocus(() => props.open, dialog)
 </script>
 
 <template>

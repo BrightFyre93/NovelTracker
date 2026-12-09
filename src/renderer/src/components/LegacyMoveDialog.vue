@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, watch } from 'vue'
 import Button from 'primevue/button'
+import { useDialogFocus } from '../composables/useDialogFocus'
 
 interface MoveCandidate {
   previousFilename: string
@@ -16,6 +17,9 @@ const emit = defineEmits<{
 }>()
 
 const choice = ref(0)
+const dialog = ref<HTMLElement | null>(null)
+// Focus starts on the selected older file, stays in the dialog, and returns to where it was.
+const { trapTab } = useDialogFocus(() => props.move !== null, dialog, 'input[type="radio"]:checked')
 watch(
   () => props.move,
   () => {
@@ -42,11 +46,13 @@ function details(candidate: MoveCandidate): string {
     role="dialog"
     aria-modal="true"
     aria-labelledby="legacy-move-title"
+    aria-describedby="legacy-move-message"
     @keydown.esc="emit('decide', null)"
+    @keydown.tab="trapTab"
   >
-    <section class="scan-dialog">
+    <section ref="dialog" class="scan-dialog">
       <h2 id="legacy-move-title">Which correction belongs to this file?</h2>
-      <p class="scan-message">
+      <p id="legacy-move-message" class="scan-message">
         “{{ move.newFilename }}” matches several older files. Choose the file whose saved correction should be transferred, or leave this file unchanged.
       </p>
       <div class="dialog-field" role="radiogroup" aria-label="Older files that match">

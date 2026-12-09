@@ -1,5 +1,5 @@
-import { copyFile, mkdir, readdir, rename, rm, writeFile } from 'node:fs/promises'
-import { basename, dirname, extname, join } from 'node:path'
+import { copyFile, mkdir, readdir, rm } from 'node:fs/promises'
+import { basename, extname, join } from 'node:path'
 import type {
   LibraryFileRecord,
   TrackerSyncApplyResult,
@@ -7,6 +7,7 @@ import type {
   TrackerSyncRequest
 } from '../../../shared/contracts'
 import { planDownloadedSync, type SyncRow } from '../../../shared/trackerSyncPlan'
+import { atomicWriteFile } from '../atomicFile'
 import { serializeCsvTable, setCsvCell } from './csvTable'
 import {
   readTrackerCsvSnapshot,
@@ -183,12 +184,11 @@ export function createTrackerSyncService(deps: TrackerSyncDeps) {
     const backupPath = join(deps.backupDirectory, `${stem}-${timestamp}.csv`)
     await copyFile(csvPath, backupPath)
 
-    const temporaryPath = join(dirname(csvPath), `${basename(csvPath)}.windows-update.tmp`)
+    // The same atomic write the rest of the app uses: a temporary file in the same folder, then a
+    // rename that is retried while another program (antivirus, a spreadsheet) briefly holds the file.
     try {
-      await writeFile(temporaryPath, output)
-      await rename(temporaryPath, csvPath)
+      await atomicWriteFile(csvPath, output)
     } catch (error) {
-      await rm(temporaryPath, { force: true }).catch(() => undefined)
       const reason = error instanceof Error ? error.message : String(error)
       throw new Error(
         `The tracker CSV could not be updated (${reason}). Close it in any other program and try again. Nothing was changed.`

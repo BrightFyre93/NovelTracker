@@ -40,7 +40,7 @@ import {
   readLibraryIndex,
   readLibraryIndexBackup,
   readLibraryIndexBackupDate
-} from '../localStore'
+} from '../../infra/legacyJsonReaders'
 import {
   applyLibraryFileCorrection,
   type LibraryIndexRepository

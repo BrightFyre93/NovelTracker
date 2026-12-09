@@ -334,6 +334,7 @@ async function saveCorrection(correction: {
               v-if="file"
               class="library-file-row"
               :class="{ active: selectedFileId === file.id }"
+              :aria-current="selectedFileId === file.id ? 'true' : undefined"
               @click="selectFile(file)"
             >
               <span class="library-file-name">{{ file.filename }}</span>

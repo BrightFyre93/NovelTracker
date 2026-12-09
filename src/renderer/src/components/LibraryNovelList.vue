@@ -47,6 +47,7 @@ const emit = defineEmits<{
           v-if="novel"
           class="novel-choice"
           :class="{ active: selectedKey === novel.key }"
+          :aria-current="selectedKey === novel.key ? 'true' : undefined"
           @click="emit('select', novel)"
         >
           <span class="novel-choice-title">{{ novel.title }}</span>
